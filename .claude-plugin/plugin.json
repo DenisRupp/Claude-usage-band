@@ -1,6 +1,6 @@
 {
   "name": "usage-band",
-  "version": "1.13.0",
+  "version": "1.14.1",
   "description": "Band above the prompt: 5h/weekly limits with reset times, the context window's zone (smart, dumb, limit), tokens, cost, thinking time, linked Linear tasks, and Workflow stage, Session Recap, PR description and Hot commands panels; each part can be shown or hidden in Settings (⚙, /usage-band or /config).",
   "author": {
     "name": "hibro"
@@ -30,6 +30,13 @@
       "title": "Buttons",
       "description": "Workflow stage, Session Recap, Generate PR description and Hot commands.",
       "default": true
+    },
+    "sound": {
+      "type": "string",
+      "title": "Sound",
+      "description": "How loud the sounds play when Claude needs your input or finishes its answer.",
+      "options": ["off", "low", "medium", "high"],
+      "default": "low"
     }
   }
 }

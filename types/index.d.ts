@@ -64,6 +64,7 @@ declare module 'claude-code' {
       quickChat: boolean | null
       allTasks: boolean
       localShown: Partial<Record<'limits' | 'context' | 'session' | 'buttons', boolean>>
+      localSound: 'off' | 'low' | 'medium' | 'high' | null
       stagesUsed: string[]
       tasks: LinearTask[]
       prRun: RetroRun

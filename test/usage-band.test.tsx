@@ -1261,6 +1261,7 @@ test('sounds: a question or permission asks for input, the main answer completes
   const clock = bandSession(on, 'sess-sound')
   const played: string[] = []
   on('audio.play', ($, e) => {
+    expect(e.gain).toBe(0.25)
     played.push(String((e as unknown as { clip: { asset?: string } }).clip.asset))
     return { value: undefined }
   })
@@ -1285,6 +1286,54 @@ test('sounds: a question or permission asks for input, the main answer completes
   await $.turn.complete({ ...end, agentId: 'a1' } as never)
   await $.turn.complete({ ...end, reason: 'aborted' } as never)
   expect(await heard()).toEqual([])
+})
+
+test('Settings sets the sound level, plays it once, and off is silent', { options: { sound: 'high' } }, async ($, on) => {
+  const clock = bandSession(on, 'sess-level')
+  const gains: unknown[] = []
+  let ended = 0
+  on('audio.play', async ($, e) => {
+    gains.push(e.gain)
+    // A clip still playing once the setting is written.
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    ended++
+    return { value: undefined }
+  })
+  on('turn.complete', ($, e) => ({ text: e.answer }))
+  const rows: ConfigRow[] = [
+    { key: 'usage-band.sound', label: 'Sound', kind: 'choice', value: 'high', provider: { plugin: 'usage-band', tier: 'user' }, isLocked: false },
+  ]
+  on('config.list', () => ({ value: rows }))
+  const sets: unknown[] = []
+  on('config.set', ($, e) => {
+    sets.push([e.key, e.value])
+    return { value: e.value }
+  })
+  await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
+  await clock.settle()
+  const answer = async () => {
+    await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, reason: 'answer' } as never)
+    await clock.settle()
+    return gains.splice(0)
+  }
+  expect(await answer()).toEqual([1])
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'settings-toggle' })
+  expect((await ui.find({ key: 'sound-high' }))?.props['label']).toBe('● High')
+  ended = 0
+  await ui.press({ key: 'sound-medium' })
+  // The press itself plays the level, to the clip's end: the reload that follows would cut it off.
+  expect(gains.splice(0)).toEqual([0.5])
+  expect(ended).toBe(1)
+  expect(sets).toEqual([['usage-band.sound', 'medium']])
+  expect((await ui.find({ key: 'sound-medium' }))?.props['label']).toBe('● Medium')
+  // Where no settings row takes it, the choice is kept in the store for a later start.
+  rows.length = 0
+  await ui.press({ key: 'sound-off' })
+  await ui.unmount()
+  await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
+  await clock.settle()
+  expect(await answer()).toEqual([])
 })
 
 test('Quick chat sends Sonnet at low effort, off again Opus at high', async ($, on) => {

@@ -155,7 +155,7 @@ The plugin can play JetBrains Air's sounds on macOS: one when Claude asks a ques
 unzip -oj "$HOME/Library/Application Support/JetBrains/WebStorm2026.3/plugins/air-plugin/lib/modules/intellij.air.frontend.core.jar" sounds/airInputRequired.wav sounds/airTaskComplete.wav -d sounds
 ```
 
-Without them the plugin stays silent.
+Without them the plugin stays silent. How loud they play is set in [Settings](#settings).
 
 ## Settings
 
@@ -167,6 +167,8 @@ Each part of the band can be shown or hidden:
 | **Context and zone** (`showContext`) | The context window bar and its zone. |
 | **Session and thinking** (`showSession`) | Tokens in and out, cost and thinking time. |
 | **Buttons** (`showButtons`) | Workflow stage, Session Recap, Generate PR description and Hot commands. |
+
+**Sound** (`sound`) sets how loud the [sounds](#sounds) play: `off`, `low` (the default), `medium` or `high`. Picking a level plays it once.
 
 There are three ways to change them:
 

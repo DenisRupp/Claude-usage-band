@@ -7,7 +7,7 @@ import { sparkSvg } from './draw'
 import { ZERO, addUsage, sumTokens } from './format'
 import { GET_SESSION, SET_TITLE, exactTitlesInMessages, issueTitles, linearLinks, mergeTasks, tasksInMessages, titledWith } from './linear'
 import { DIFF_NOISE, FORK_WARM_MS, GLOSSARY_MAX, IDLE, RECAP_COLUMNS, RECAP_TITLE, RETRO_SKILL, SPINNER, SPIN_MS, diffExcerpt, failure, skillForkPrompt, skillPaneBody, type SkillPane } from './runs'
-import { SETTINGS, shownFrom, type Part, type Shown } from './settings'
+import { SETTINGS, SOUND_GAIN, shownFrom, soundFrom, type Part, type Shown, type SoundLevel } from './settings'
 import { HOT_SHOWN, SCAN_FILES, SCAN_FLAG, SCAN_MAX_BYTES, mergeRecent, referencedSkills, scanTranscript, skillName, stripFrontmatter } from './skills'
 import { stageOf, stagesInMessages } from './stages'
 import { ORDER, SPARK_HEX } from './theme'
@@ -53,6 +53,8 @@ const quickChat = atom({ plugin: 'usage-band', key: 'quickChat' } as const, null
 const allTasks = atom({ plugin: 'usage-band', key: 'allTasks' } as const, false)
 // The parts shown or hidden where settings took no row (and, until the reload, a change just made).
 const localShown = atom({ plugin: 'usage-band', key: 'localShown' } as const, {} as Partial<Shown>)
+// The sound level, kept the same way; null where the option stands.
+const localSound = atom({ plugin: 'usage-band', key: 'localSound' } as const, null as SoundLevel | null)
 const stagesUsed = atom({ plugin: 'usage-band', key: 'stagesUsed' } as const, [] as string[])
 const tasks = atom({ plugin: 'usage-band', key: 'tasks' } as const, [] as LinearTask[])
 const prRun = atom({ plugin: 'usage-band', key: 'prRun' } as const, { status: 'idle', text: '', startedAt: 0, finishedAt: 0 } as RetroRun)
@@ -581,13 +583,12 @@ async function readPlan($: Engine): Promise<void> {
 let options: Readonly<Record<string, unknown>> = {}
 
 /**
- * Shows or hides a part: written to the plugin's own row in settings (every
- * copy loaded, an installed one and one under development alike), which
- * reloads the module with the new options. Where no row takes it, the choice
- * is kept in this plugin's store instead.
+ * Writes one option to the plugin's own row in settings (every copy loaded, an
+ * installed one and one under development alike), which reloads the module with
+ * the new options. False where no row took it: the caller keeps the choice in
+ * this plugin's store instead.
  */
-async function setShown($: Engine, part: Part, value: boolean): Promise<void> {
-  const field = SETTINGS.find(s => s.part === part)?.field ?? ''
+async function setOption($: Engine, field: string, value: boolean | string): Promise<boolean> {
   const own = new RegExp(`^usage-band(@[^.]+)?\\.${field}$`)
   const rows = (await $.config.list().catch(() => [])).filter(r => own.test(r.key) && !r.isLocked)
   let isSet = false
@@ -595,6 +596,12 @@ async function setShown($: Engine, part: Part, value: boolean): Promise<void> {
     const done = await $.config.set({ key: row.key, value }).catch(() => ({ deny: 'failed' }))
     if (done.deny === undefined) isSet = true
   }
+  return isSet
+}
+
+/** Shows or hides a part. */
+async function setShown($: Engine, part: Part, value: boolean): Promise<void> {
+  const isSet = await setOption($, SETTINGS.find(s => s.part === part)?.field ?? '', value)
   const kept = ((await $.store.get('shown')) ?? {}) as Partial<Shown>
   const next: Partial<Shown> = { ...kept }
   if (isSet) delete next[part]
@@ -604,9 +611,26 @@ async function setShown($: Engine, part: Part, value: boolean): Promise<void> {
   await update($, localShown, () => (isSet ? { ...next, [part]: value } : next))
 }
 
-/** Plays a clip beside the work, never holding it up; a copy without the sound files stays silent. */
+/** Plays a clip at the level chosen, beside the work, never holding it up; a copy without the sound files stays silent. */
 function playSound($: Engine, asset: string): void {
-  $.clock.after(0, () => void $.audio.play({ asset }).catch(() => undefined))
+  $.clock.after(0, () => void playNow($, asset).catch(() => undefined))
+}
+
+async function playNow($: Engine, asset: string): Promise<void> {
+  const gain = SOUND_GAIN[soundFrom(options, await read($, localSound))]
+  if (gain > 0) await $.audio.play({ asset }, { gain })
+}
+
+/**
+ * Sets the sound level and plays it, to be heard. The setting reloads the module
+ * once this press settles, which would cut the clip off: so it waits for its end.
+ */
+async function setSound($: Engine, level: SoundLevel): Promise<void> {
+  await update($, localSound, () => level)
+  const heard = playNow($, ANSWER_SOUND).catch(() => undefined)
+  if (await setOption($, 'sound', level)) await $.store.delete('sound')
+  else await $.store.set('sound', level)
+  await heard
 }
 
 // The band's clock: reset countdowns and live thinking time.
@@ -674,6 +698,8 @@ export const register: Register = (on, given) => {
     await $.command.register({ name: 'usage-band', description: 'Choose what the usage band shows' }).catch(() => undefined)
     const kept = ((await $.store.get('shown')) ?? {}) as Partial<Shown>
     await update($, localShown, () => kept)
+    const keptSound = ((await $.store.get('sound')) ?? null) as SoundLevel | null
+    await update($, localSound, () => keptSound)
 
     available = new Map((await $.command.list()).map(c => [c.name, c.source]))
     if (shownFrom(options, kept).buttons) {
@@ -886,6 +912,7 @@ export const register: Register = (on, given) => {
       recentSkills: await read($, skills),
       projectSkills: await read($, projectSkills),
       shown: shownFrom(options, await read($, localShown)),
+      sound: soundFrom(options, await read($, localSound)),
     }
     const { Box, Text, Button, Link } = $.ui.resolve(e)
     const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
@@ -901,6 +928,7 @@ export const register: Register = (on, given) => {
       togglePane: which => togglePane($, which === 'pr' ? PR : RECAP),
       insertSkill: name => insertSkill($, name),
       setShown: (part, value) => setShown($, part, value),
+      setSound: level => setSound($, level),
       closePanel: () => update($, panel, () => '' as Panel),
     })
   })

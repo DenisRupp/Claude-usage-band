@@ -13,7 +13,7 @@ import type { ContextFill, LimitRow, LinearTask, Panel, RetroRun, Tokens } from 
 import { STAGE_GLYPHS, STAGE_ICON_PX, barSvg, cells, contextBarSvg, limitLine, sideLine, stageIconSvg, textBar } from './draw'
 import { fmtCompact, fmtMinutes, fmtResetAt, fmtResetIn, fmtTokens } from './format'
 import { RECAP_TITLE } from './runs'
-import { SETTINGS, type Part, type Shown } from './settings'
+import { SETTINGS, SOUND_LEVELS, type Part, type Shown, type SoundLevel } from './settings'
 import { STAGES, stageStatuses, type StageStatus } from './stages'
 import {
   BAR_HEIGHT,
@@ -49,6 +49,7 @@ export type BandData = {
   recentSkills: readonly string[]
   projectSkills: readonly string[]
   shown: Shown
+  sound: SoundLevel
 }
 
 /** What the band's buttons do. */
@@ -60,6 +61,7 @@ export type BandActions = {
   togglePane: (which: 'retro' | 'pr') => Promise<unknown>
   insertSkill: (name: string) => Promise<unknown>
   setShown: (part: Part, value: boolean) => Promise<unknown>
+  setSound: (level: SoundLevel) => Promise<unknown>
   closePanel: () => Promise<unknown>
 }
 
@@ -191,6 +193,16 @@ export function bandView(d: BandData, els: BandElements, act: BandActions): Rend
           />
         </Box>
       ))}
+      <Box key="setting-sound" flexDirection="row" alignItems="center" gap={1}>
+        <Text>Sound</Text>
+        {SOUND_LEVELS.map(level => (
+          <Button
+            key={`sound-${level}`}
+            label={`${d.sound === level ? '●' : '○'} ${level[0]?.toUpperCase()}${level.slice(1)}`}
+            onPress={() => act.setSound(level)}
+          />
+        ))}
+      </Box>
     </Box>
   )
 
