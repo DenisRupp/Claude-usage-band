@@ -40,6 +40,8 @@ export type BandData = {
   context: ContextFill
   compactAt: number | undefined
   panel: Panel
+  quickChat: boolean | null
+  allTasks: boolean
   stagesUsed: readonly string[]
   tasks: readonly LinearTask[]
   recap: RetroRun
@@ -53,6 +55,8 @@ export type BandData = {
 export type BandActions = {
   /** Opens a panel, closing any other; pressed again, closes it. */
   toggle: (which: Panel) => Promise<unknown>
+  toggleQuickChat: () => Promise<unknown>
+  toggleTasks: () => Promise<unknown>
   togglePane: (which: 'retro' | 'pr') => Promise<unknown>
   insertSkill: (name: string) => Promise<unknown>
   setShown: (part: Part, value: boolean) => Promise<unknown>
@@ -68,17 +72,11 @@ export type BandElements = {
   Svg?: ElementConstructor<SvgProps>
 }
 
+/** Linked tasks shown before Show more. */
+const TASKS_SHOWN = 2
+
 function hasTop(d: BandData): boolean {
   return d.shown.limits || d.shown.context || d.shown.session
-}
-
-function hasBottom(d: BandData): boolean {
-  return d.tasks.length > 0 || d.shown.buttons || d.panel === 'settings'
-}
-
-/** Everything hidden and no task linked: the band steps aside (/usage-band brings Settings back). */
-export function isBandEmpty(d: BandData): boolean {
-  return !hasTop(d) && !hasBottom(d)
 }
 
 export function bandView(d: BandData, els: BandElements, act: BandActions): RenderElement {
@@ -288,48 +286,65 @@ export function bandView(d: BandData, els: BandElements, act: BandActions): Rend
             : null}
         </Box>
       </Box>
-      {hasTop(d) && hasBottom(d) ? (
+      {hasTop(d) ? (
         <Text color="subtle" wrap="truncate-end">
           {'─'.repeat(Math.max(1, d.columns))}
         </Text>
       ) : null}
       {d.tasks.length > 0 ? (
         <Box key="tasks" flexDirection="column" paddingX={2} paddingY={1}>
-          {d.tasks.map(task => (
+          {(d.allTasks ? d.tasks : d.tasks.slice(0, TASKS_SHOWN)).map(task => (
             <Box key={`task-${task.id}`} flexDirection="row" gap={1}>
               <Text color="suggestion" bold>{task.id}</Text>
               <Link href={task.url} label={task.title || task.url} />
             </Box>
           ))}
+          {d.tasks.length > TASKS_SHOWN ? (
+            <Box flexDirection="row">
+              <Button
+                key="tasks-toggle"
+                label={d.allTasks ? 'Show less ▴' : `Show more (${d.tasks.length - TASKS_SHOWN}) ▾`}
+                onPress={() => act.toggleTasks()}
+              />
+            </Box>
+          ) : null}
         </Box>
       ) : null}
-      {shown.buttons ? (
-        <Box key="buttons" flexDirection="row" justifyContent="flex-end">
-          <Box flexDirection="row" gap={1}>
-            <Button
-              key="stages-toggle"
-              label={open === 'stages' ? 'Workflow stage ▴' : 'Workflow stage ▾'}
-              onPress={() => act.toggle('stages')}
-            />
-            <Button
-              key="retro-toggle"
-              label={d.recap.status === 'running' ? `${RECAP_TITLE} ✻` : `${RECAP_TITLE} ▸`}
-              onPress={() => act.togglePane('retro')}
-            />
-            <Button
-              key="pr-toggle"
-              label={d.pr.status === 'running' ? 'Generate PR description ✻' : 'Generate PR description ▸'}
-              onPress={() => act.togglePane('pr')}
-            />
-            <Button
-              key="hot-toggle"
-              label={open === 'hot' ? 'Hot commands ▴' : 'Hot commands ▾'}
-              onPress={() => act.toggle('hot')}
-            />
-            <Button key="settings-toggle" label={open === 'settings' ? '⚙ ▴' : '⚙ ▾'} onPress={() => act.toggle('settings')} />
-          </Box>
+      {/* The gear is never hidden: it is the way to bring the other parts back. */}
+      <Box key="buttons" flexDirection="row" justifyContent="flex-end">
+        <Box flexDirection="row" gap={1}>
+          {shown.buttons ? (
+            <Box flexDirection="row" gap={1}>
+              <Button
+                key="quick-toggle"
+                label={d.quickChat ? 'Quick chat ●' : 'Quick chat ○'}
+                onPress={() => act.toggleQuickChat()}
+              />
+              <Button
+                key="stages-toggle"
+                label={open === 'stages' ? 'Workflow stage ▴' : 'Workflow stage ▾'}
+                onPress={() => act.toggle('stages')}
+              />
+              <Button
+                key="retro-toggle"
+                label={d.recap.status === 'running' ? `${RECAP_TITLE} ✻` : `${RECAP_TITLE} ▸`}
+                onPress={() => act.togglePane('retro')}
+              />
+              <Button
+                key="pr-toggle"
+                label={d.pr.status === 'running' ? 'Generate PR description ✻' : 'Generate PR description ▸'}
+                onPress={() => act.togglePane('pr')}
+              />
+              <Button
+                key="hot-toggle"
+                label={open === 'hot' ? 'Hot commands ▴' : 'Hot commands ▾'}
+                onPress={() => act.toggle('hot')}
+              />
+            </Box>
+          ) : null}
+          <Button key="settings-toggle" label={open === 'settings' ? '⚙ ▴' : '⚙ ▾'} onPress={() => act.toggle('settings')} />
         </Box>
-      ) : null}
+      </Box>
       {open === 'settings' ? settingsPanel() : null}
       {shown.buttons && open === 'stages' ? stagesPanel() : null}
       {shown.buttons && open === 'hot' ? hotPanel() : null}

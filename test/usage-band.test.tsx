@@ -1207,27 +1207,23 @@ test(
       expect(await ui.find({ type: 'Text', text: 'session' })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: 'thinking' })).toBeDefined()
       expect(await ui.find({ type: 'Button', key: 'stages-toggle' })).toBeUndefined()
-      expect(await ui.find({ type: 'Button', key: 'settings-toggle' })).toBeUndefined()
+      expect(await ui.find({ type: 'Button', key: 'settings-toggle' })).toBeDefined()
       await ui.unmount()
     }
   },
 )
 
 test(
-  'with every part hidden the band steps aside, and /usage-band brings Settings back',
+  'with every part hidden the gear stays and brings Settings back',
   { options: { showLimits: false, showContext: false, showSession: false, showButtons: false } },
   async ($, on) => {
     const clock = bandSession(on, 'sess-none')
-    // The engine's own band beneath, empty.
-    on('ui.render', ($, e) => {
-      const { Box } = $.ui.resolve(e)
-      return <Box key="engine-band" />
-    })
     await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
     await clock.settle()
     let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
     expect(await ui.find({ type: 'Text', text: 'context' })).toBeUndefined()
-    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'stages-toggle' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'settings-toggle' })).toBeDefined()
     await ui.unmount()
 
     const ran = await $.command.run({ command: 'usage-band', args: '' } as never)
@@ -1238,6 +1234,50 @@ test(
     await ui.unmount()
   },
 )
+
+test('more than two linked tasks fold behind Show more', async ($, on) => {
+  const clock = bandSession(on, 'sess-tasks')
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
+  await clock.settle()
+  const link = (n: number) => `https://linear.app/acme/issue/ENG-${n}/task-${n}`
+  await $.prompt.submit({ text: `${link(1)} ${link(2)}` } as never)
+  await clock.settle()
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'task-ENG-2' })).toBeDefined()
+  expect(await ui.find({ key: 'tasks-toggle' })).toBeUndefined()
+  await $.prompt.submit({ text: `${link(3)} ${link(4)}` } as never)
+  await clock.settle()
+  expect(await ui.find({ key: 'task-ENG-3' })).toBeUndefined()
+  expect((await ui.find({ key: 'tasks-toggle' }))?.props['label']).toBe('Show more (2) ▾')
+  await ui.press({ key: 'tasks-toggle' })
+  expect(await ui.find({ key: 'task-ENG-4' })).toBeDefined()
+  await ui.press({ key: 'tasks-toggle' })
+  expect(await ui.find({ key: 'task-ENG-3' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Quick chat sends Sonnet at low effort, off again Opus at high', async ($, on) => {
+  const clock = bandSession(on, 'sess-quick')
+  const sent: string[] = []
+  on('turn.step', async function* ($, e) {
+    sent.push(`${e.model} ${e.effort}`)
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn' as const, usage: null }
+  })
+  await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
+  await clock.settle()
+  const step = async () => {
+    for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) void _
+  }
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await step()
+  await ui.press({ key: 'quick-toggle' })
+  await step()
+  await ui.press({ key: 'quick-toggle' })
+  await step()
+  expect(sent).toEqual(['m undefined', 'sonnet low', 'opus high'])
+  await ui.unmount()
+})
 
 test("Settings writes the plugin's own setting, and the band follows at once", async ($, on) => {
   const clock = bandSession(on, 'sess-set')

@@ -78,6 +78,7 @@ Tokens count up live while a turn runs, one response at a time, and the thinking
 
 Paste a Linear issue link (`https://linear.app/<workspace>/issue/ENG-142/...`) into a prompt. The band then lists that issue as its ID plus a link to it.
 
+- **More than two:** the first two show, the rest behind **Show more**.
 - **Title:** taken from the link's slug at first. If a Linear MCP server is connected and its permissions allow the call without a dialog, the plugin asks it for the exact title. A title a Linear tool already returned in the conversation is used too. Titles are cached across sessions.
 - **Session title (desktop app):** prefixed with the IDs, for example `ENG-142, ENG-157 | Show plan limits`. In the terminal, the session title gets the same prefix through the classic hooks.
 
@@ -142,6 +143,10 @@ If the conversation's prompt cache is still warm (last turn under 50 minutes ago
 
 ![The Hot commands panel](docs/screenshots/hot.png)
 
+## Quick chat
+
+The **Quick chat** button switches the main conversation's model for the next requests: on (●) is the latest Sonnet at low effort, off again (○) is Opus at high. Until you first press it, the session's own model and effort stand. The app's model picker does not show this override, and a change of model starts the prompt cache afresh.
+
 ## Settings
 
 Each part of the band can be shown or hidden:
@@ -155,8 +160,8 @@ Each part of the band can be shown or hidden:
 
 There are three ways to change them:
 
-- the **⚙** button at the end of the buttons row;
-- `/usage-band`, which opens and closes the same panel, so it still works after the buttons are hidden;
+- the **⚙** button at the end of the buttons row, which stays even when the buttons are hidden;
+- `/usage-band`, which opens and closes the same panel;
 - `/config`, where they are listed under the plugin.
 
 ![The Settings panel, with the buttons hidden](docs/screenshots/settings.png)

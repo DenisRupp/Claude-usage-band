@@ -2,7 +2,7 @@
 
 import { atom, read, update, type EngineInterface, type Register, type RenderElement, type SessionRateLimit, type Timer } from 'claude-code'
 import type { ContextFill, KeptLimits, LimitRow, LinearTask, Panel, RetroRun, Saved, Tokens, UsedSkill } from '../types'
-import { bandView, isBandEmpty, type BandData } from './band'
+import { bandView, type BandData } from './band'
 import { sparkSvg } from './draw'
 import { ZERO, addUsage, sumTokens } from './format'
 import { GET_SESSION, SET_TITLE, exactTitlesInMessages, issueTitles, linearLinks, mergeTasks, tasksInMessages, titledWith } from './linear'
@@ -47,6 +47,10 @@ const context = atom({ plugin: 'usage-band', key: 'context' } as const, { tokens
 const costUsd = atom({ plugin: 'usage-band', key: 'costUsd' } as const, null as number | null)
 const now = atom({ plugin: 'usage-band', key: 'now' } as const, 0)
 const panel = atom({ plugin: 'usage-band', key: 'panel' } as const, '' as Panel)
+// The Quick chat switch; null until first pressed, so the session's own model stands.
+const quickChat = atom({ plugin: 'usage-band', key: 'quickChat' } as const, null as boolean | null)
+// Whether the task list is unfolded past its first few.
+const allTasks = atom({ plugin: 'usage-band', key: 'allTasks' } as const, false)
 // The parts shown or hidden where settings took no row (and, until the reload, a change just made).
 const localShown = atom({ plugin: 'usage-band', key: 'localShown' } as const, {} as Partial<Shown>)
 const stagesUsed = atom({ plugin: 'usage-band', key: 'stagesUsed' } as const, [] as string[])
@@ -750,7 +754,11 @@ export const register: Register = (on, given) => {
   // Each model response, main or a subagent's: its tokens show at once and the
   // usage figures (limits, cost) are read again, both free of tokens.
   on('turn.step', async function* ($, e, next) {
-    const result = yield* next(e)
+    // Quick chat picks the main thread's model, step by step; subagents keep theirs.
+    const quick = e.agentId === undefined ? await read($, quickChat) : null
+    const result = yield* next(
+      quick === null ? e : { ...e, model: quick ? 'sonnet' : 'opus', effort: quick ? 'low' : 'high' },
+    )
     const usage = result.usage
     if (usage !== null) {
       inFlight.set(e.turnId, addUsage(inFlight.get(e.turnId) ?? ZERO, usage))
@@ -848,6 +856,8 @@ export const register: Register = (on, given) => {
       context: await read($, context),
       compactAt,
       panel: await read($, panel),
+      quickChat: await read($, quickChat),
+      allTasks: await read($, allTasks),
       stagesUsed: await read($, stagesUsed),
       tasks: await read($, tasks),
       recap: await read($, retro),
@@ -856,7 +866,6 @@ export const register: Register = (on, given) => {
       projectSkills: await read($, projectSkills),
       shown: shownFrom(options, await read($, localShown)),
     }
-    if (isBandEmpty(d)) return next(e)
     const { Box, Text, Button, Link } = $.ui.resolve(e)
     const Svg = e.surface === 'terminal' ? undefined : $.ui.resolve(e).Svg
     return bandView(d, { Box, Text, Button, Link, Svg }, {
@@ -866,6 +875,8 @@ export const register: Register = (on, given) => {
         if (open === 'stages') await scanStages($).catch(() => undefined)
         if (open === 'hot') await scanProject($).catch(() => undefined)
       },
+      toggleQuickChat: () => update($, quickChat, q => !q),
+      toggleTasks: () => update($, allTasks, all => !all),
       togglePane: which => togglePane($, which === 'pr' ? PR : RECAP),
       insertSkill: name => insertSkill($, name),
       setShown: (part, value) => setShown($, part, value),
