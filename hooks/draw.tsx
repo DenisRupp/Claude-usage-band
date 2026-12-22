@@ -3,7 +3,7 @@
 import type { BoxProps, ElementConstructor, RenderElement, TextProps } from 'claude-code'
 import type { LimitRow } from '../types'
 import type { StageStatus } from './stages'
-import { BAR_HEIGHT, DONE_HEX, FAINT_HEX, LABELS, MUTED_HEX, SMART_MAX, SPARK_HEX, TRACK_HEX, USED, USED_HEX, ZONE_HEX, contextZone } from './theme'
+import { ARCHIVE_BG_HEX, BAR_HEIGHT, DONE_HEX, FAINT_HEX, LABELS, MUTED_HEX, SMART_MAX, SPARK_HEX, TRACK_HEX, USED, USED_HEX, ZONE_HEX, contextZone } from './theme'
 
 /** Claude's spark, thinking: rays that pulse in turn while the whole turns. */
 export function sparkSvg(size: number): string {
@@ -38,6 +38,19 @@ export function stageIconSvg(status: StageStatus, size: number): string {
           `<path d="M3.6 12.4l8.8-8.8" stroke="${MUTED_HEX}" stroke-width="1.6" stroke-linecap="round"/>`
         : `<circle cx="8" cy="8" r="6.2" fill="none" stroke="${FAINT_HEX}" stroke-width="1.4"/>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16">${shape}</svg>`
+}
+
+export const ARCHIVE_ICON_PX = 26
+
+/** The archive button's face: a white archive box on a dark rounded square. */
+export function archiveIconSvg(size: number): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">` +
+    `<rect width="26" height="26" rx="7" fill="${ARCHIVE_BG_HEX}"/>` +
+    `<g fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">` +
+    `<rect x="6" y="7" width="14" height="3.5" rx="1"/>` +
+    `<path d="M7.2 10.5v7a1.5 1.5 0 0 0 1.5 1.5h8.6a1.5 1.5 0 0 0 1.5-1.5v-7M11.2 13.8h3.6"/></g></svg>`
+  )
 }
 
 /** Cells of a bar: used, and left. A use that is not zero is at least `min` long, so it shows. */

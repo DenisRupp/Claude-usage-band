@@ -143,9 +143,9 @@ If the conversation's prompt cache is still warm (last turn under 50 minutes ago
 
 ![The Hot commands panel](docs/screenshots/hot.png)
 
-## Quick chat
+## Archive
 
-The **Quick chat** button switches the main conversation's model for the next requests: on (●) is the latest Sonnet at low effort, off again (○) is Opus at high. Until you first press it, the session's own model and effort stand. The app's model picker does not show this override, and a change of model starts the prompt cache afresh.
+The black archive-box button in the band's top right corner archives the current session, in the desktop app. It works between turns; while Claude is still working the app refuses, and a toast says why. An archived session can be reopened from the app's Archived list. If the session has its own worktree, the app cleans it up, and files Git ignores there can be deleted for good.
 
 ## Sounds
 

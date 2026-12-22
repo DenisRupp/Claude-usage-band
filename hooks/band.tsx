@@ -10,7 +10,7 @@ import type {
   TextProps,
 } from 'claude-code'
 import type { ContextFill, LimitRow, LinearTask, Panel, RetroRun, Tokens } from '../types'
-import { STAGE_GLYPHS, STAGE_ICON_PX, barSvg, cells, contextBarSvg, limitLine, sideLine, stageIconSvg, textBar } from './draw'
+import { ARCHIVE_ICON_PX, STAGE_GLYPHS, archiveIconSvg, STAGE_ICON_PX, barSvg, cells, contextBarSvg, limitLine, sideLine, stageIconSvg, textBar } from './draw'
 import { fmtCompact, fmtMinutes, fmtResetAt, fmtResetIn, fmtTokens } from './format'
 import { RECAP_TITLE } from './runs'
 import { SETTINGS, SOUND_LEVELS, type Part, type Shown, type SoundLevel } from './settings'
@@ -40,7 +40,6 @@ export type BandData = {
   context: ContextFill
   compactAt: number | undefined
   panel: Panel
-  quickChat: boolean | null
   allTasks: boolean
   stagesUsed: readonly string[]
   tasks: readonly LinearTask[]
@@ -56,7 +55,8 @@ export type BandData = {
 export type BandActions = {
   /** Opens a panel, closing any other; pressed again, closes it. */
   toggle: (which: Panel) => Promise<unknown>
-  toggleQuickChat: () => Promise<unknown>
+  /** Archives this session. */
+  archive: () => Promise<unknown>
   toggleTasks: () => Promise<unknown>
   togglePane: (which: 'retro' | 'pr') => Promise<unknown>
   insertSkill: (name: string) => Promise<unknown>
@@ -234,69 +234,77 @@ export function bandView(d: BandData, els: BandElements, act: BandActions): Rend
       {shown.limits && d.limits.length === 0 ? (
         <Text dimColor>5h / weekly limits appear after the first API response</Text>
       ) : null}
-      {/* Two columns, so the right-hand parts (resets, thinking) start at one
-          place whatever each row's left part measures. */}
-      <Box flexDirection="row">
-        <Box flexDirection="column">
-          {limitRows.map(r => limitLine(Box, Text, r, drawBar(r)))}
-          {shown.context ? (
-            <Box key="context" flexDirection="row" alignItems="center" gap={1}>
-              <Box width={11}>
-                <Text bold>context</Text>
+      <Box flexDirection="row" justifyContent="space-between" alignItems="flex-start">
+        {/* Two columns, so the right-hand parts (resets, thinking) start at one
+            place whatever each row's left part measures. */}
+        <Box flexDirection="row">
+          <Box flexDirection="column">
+            {limitRows.map(r => limitLine(Box, Text, r, drawBar(r)))}
+            {shown.context ? (
+              <Box key="context" flexDirection="row" alignItems="center" gap={1}>
+                <Box width={11}>
+                  <Text bold>context</Text>
+                </Box>
+                {contextBar()}
+                <Box width={4}>
+                  <Text color={ZONE_HEX[zone]} bold>{`${Math.round(ctxPct)}%`}</Text>
+                </Box>
               </Box>
-              {contextBar()}
-              <Box width={4}>
-                <Text color={ZONE_HEX[zone]} bold>{`${Math.round(ctxPct)}%`}</Text>
+            ) : null}
+            {shown.session ? (
+              <Box key="session" flexDirection="row" alignItems="center" gap={1}>
+                <Box width={11}>
+                  <Text bold>session</Text>
+                </Box>
+                <Text color="success" bold>↑</Text>
+                <Text bold>{fmtTokens(totalIn)}</Text>
+                <Text dimColor>{t.cacheRead > 0 ? `in (cache ${fmtTokens(t.cacheRead)})` : 'in'}</Text>
+                <Text color="error" bold>↓</Text>
+                <Text bold>{fmtTokens(t.output)}</Text>
+                <Text dimColor>out</Text>
+                <Text bold color="success">{d.costUsd === null ? '$ —' : `$${d.costUsd.toFixed(2)}`}</Text>
               </Box>
-            </Box>
-          ) : null}
-          {shown.session ? (
-            <Box key="session" flexDirection="row" alignItems="center" gap={1}>
-              <Box width={11}>
-                <Text bold>session</Text>
-              </Box>
-              <Text color="success" bold>↑</Text>
-              <Text bold>{fmtTokens(totalIn)}</Text>
-              <Text dimColor>{t.cacheRead > 0 ? `in (cache ${fmtTokens(t.cacheRead)})` : 'in'}</Text>
-              <Text color="error" bold>↓</Text>
-              <Text bold>{fmtTokens(t.output)}</Text>
-              <Text dimColor>out</Text>
-              <Text bold color="success">{d.costUsd === null ? '$ —' : `$${d.costUsd.toFixed(2)}`}</Text>
-            </Box>
-          ) : null}
-        </Box>
-        <Box flexDirection="column" marginLeft={2}>
-          {limitRows.map(r =>
-            sideLine(
-              Box,
-              Text,
-              `reset-${r.kind}`,
-              'resets',
-              <Text bold>{fmtResetAt(r.resetsAt, d.at)}</Text>,
-              <Text dimColor>{fmtResetIn(r.resetsAt, d.at)}</Text>,
-            ),
-          )}
-          {shown.context
-            ? sideLine(
+            ) : null}
+          </Box>
+          <Box flexDirection="column" marginLeft={2}>
+            {limitRows.map(r =>
+              sideLine(
                 Box,
                 Text,
-                'zone',
-                'zone',
-                <Text color={ZONE_HEX[zone]} bold>{ZONE_LABEL[zone]}</Text>,
-                <Text dimColor>{ctx.tokens === null ? '—' : `${fmtCompact(ctxTokens)} / ${fmtCompact(ctx.window)}`}</Text>,
-              )
-            : null}
-          {shown.session
-            ? sideLine(
-                Box,
-                Text,
-                'thinking',
-                'thinking',
-                <Text bold>{fmtMinutes(d.thinkMs)}</Text>,
-                <Text color={SPARK_HEX}>✻</Text>,
-              )
-            : null}
+                `reset-${r.kind}`,
+                'resets',
+                <Text bold>{fmtResetAt(r.resetsAt, d.at)}</Text>,
+                <Text dimColor>{fmtResetIn(r.resetsAt, d.at)}</Text>,
+              ),
+            )}
+            {shown.context
+              ? sideLine(
+                  Box,
+                  Text,
+                  'zone',
+                  'zone',
+                  <Text color={ZONE_HEX[zone]} bold>{ZONE_LABEL[zone]}</Text>,
+                  <Text dimColor>{ctx.tokens === null ? '—' : `${fmtCompact(ctxTokens)} / ${fmtCompact(ctx.window)}`}</Text>,
+                )
+              : null}
+            {shown.session
+              ? sideLine(
+                  Box,
+                  Text,
+                  'thinking',
+                  'thinking',
+                  <Text bold>{fmtMinutes(d.thinkMs)}</Text>,
+                  <Text color={SPARK_HEX}>✻</Text>,
+                )
+              : null}
+          </Box>
         </Box>
+        {/* Archiving is the desktop app's: a terminal session has nothing to archive. */}
+        {Image === undefined ? null : (
+          <Button key="done" plain label="Archive chat" onPress={() => act.archive()}>
+            <Image source={archiveIconSvg(ARCHIVE_ICON_PX)} alt="Archive chat" width={ARCHIVE_ICON_PX} height={ARCHIVE_ICON_PX} />
+          </Button>
+        )}
       </Box>
       {hasTop(d) ? (
         <Text color="subtle" wrap="truncate-end">
@@ -327,11 +335,6 @@ export function bandView(d: BandData, els: BandElements, act: BandActions): Rend
         <Box flexDirection="row" gap={1}>
           {shown.buttons ? (
             <Box flexDirection="row" gap={1}>
-              <Button
-                key="quick-toggle"
-                label={d.quickChat ? 'Quick chat ●' : 'Quick chat ○'}
-                onPress={() => act.toggleQuickChat()}
-              />
               <Button
                 key="stages-toggle"
                 label={open === 'stages' ? 'Workflow stage ▴' : 'Workflow stage ▾'}

@@ -155,8 +155,8 @@ test('the band shows the limits, tokens and cost', async ($, on) => {
       return keys.includes('reset-five_hour') && keys.includes('reset-seven_day') && keys.includes('thinking')
     })
     expect(column).toBeDefined()
-    // Two limit bars and the context bar.
-    if (surface === 'desktop') expect(await ui.findAll({ type: 'Svg' })).toHaveLength(3)
+    // Two limit bars, the context bar and the archive icon.
+    if (surface === 'desktop') expect(await ui.findAll({ type: 'Svg' })).toHaveLength(4)
     await ui.unmount()
   }
 })
@@ -592,8 +592,8 @@ test('Workflow stage paints what the conversation ran, in order', async ($, on) 
     // No filled pills: the name is plain text beside its icon.
     expect((await ui.find({ type: 'Text', text: '/grill-with-docs' }))?.props['color']).toBeUndefined()
     if (surface === 'terminal') expect(await ui.find({ type: 'Text', text: '✓' })).toBeDefined()
-    // Five stage icons, and the band's context bar.
-    if (surface === 'desktop') expect(await ui.findAll({ type: 'Svg' })).toHaveLength(6)
+    // Five stage icons, the band's context bar and the archive icon.
+    if (surface === 'desktop') expect(await ui.findAll({ type: 'Svg' })).toHaveLength(7)
     await ui.press({ key: 'stages-toggle' })
     await ui.unmount()
   }
@@ -890,6 +890,8 @@ test('in the desktop app the session is renamed through its own tools, after the
   on('tool.list', () => ({ value: [] }))
   // Allowed outright in this test: in auto mode an `ask` goes ahead too.
   on('tool.check', ($, e) => ({ decision: e.tool.startsWith('mcp__ccd_session_mgmt__') ? 'ask' : 'deny' }))
+  // The call itself takes an ask as an allow in a session; a test answers it here.
+  on('classic.PermissionRequest', () => ({ decision: { behavior: 'allow' } }) as never)
   let title = 'DUP backup та sync план'
   const sets: string[] = []
   on('tool.call', ($, e) => {
@@ -1154,7 +1156,7 @@ test('a session with no reading starts from the last one kept', async ($, on) =>
 })
 
 /** A band with limits, a context fill and tokens, set up as a session starts. */
-function bandSession(on: On, id: string) {
+function bandSession(on: On, id: string, check: 'allow' | 'deny' = 'deny') {
   const clock = mock.clock(on, { now: NOW })
   mock.store(on)
   mock.env(on, { HOME: '/home/test' })
@@ -1174,7 +1176,7 @@ function bandSession(on: On, id: string) {
   on('fs.exists', () => ({ value: false }))
   on('session.messages', () => ({ value: [] }))
   on('tool.list', () => ({ value: [] }))
-  on('tool.check', () => ({ decision: 'deny' }))
+  on('tool.check', () => ({ decision: check }))
   return clock
 }
 
@@ -1336,25 +1338,33 @@ test('Settings sets the sound level, plays it once, and off is silent', { option
   expect(await answer()).toEqual([])
 })
 
-test('Quick chat sends Sonnet at low effort, off again Opus at high', async ($, on) => {
-  const clock = bandSession(on, 'sess-quick')
-  const sent: string[] = []
-  on('turn.step', async function* ($, e) {
-    sent.push(`${e.model} ${e.effort}`)
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn' as const, usage: null }
+test('the archive button archives this session from the desktop band, and a refusal is shown', async ($, on) => {
+  const clock = bandSession(on, 'sess-done', 'allow')
+  const calls: unknown[] = []
+  const toasts: string[] = []
+  let answer: object = { result: {}, text: 'Archived' }
+  on('tool.call', ($, e) => {
+    calls.push([e.tool, (e as unknown as { session_id: string }).session_id])
+    return answer as never
+  })
+  on('ui.toast', ($, e) => {
+    toasts.push(String(e.text))
+    return { value: undefined }
   })
   await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
   await clock.settle()
-  const step = async () => {
-    for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) void _
-  }
+  const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await terminal.find({ type: 'Button', key: 'done' })).toBeUndefined()
+  await terminal.unmount()
+
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await step()
-  await ui.press({ key: 'quick-toggle' })
-  await step()
-  await ui.press({ key: 'quick-toggle' })
-  await step()
-  expect(sent).toEqual(['m undefined', 'sonnet low', 'opus high'])
+  calls.length = 0
+  await ui.press({ key: 'done' })
+  expect(calls).toEqual([['mcp__ccd_session_mgmt__archive_session', 'self']])
+  expect(toasts).toEqual([])
+  answer = { result: {}, isError: true, text: 'still working' }
+  await ui.press({ key: 'done' })
+  expect(toasts).toEqual(['Not archived: still working'])
   await ui.unmount()
 })
 

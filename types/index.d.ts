@@ -61,7 +61,6 @@ declare module 'claude-code' {
       costUsd: number | null
       now: number
       panel: Panel
-      quickChat: boolean | null
       allTasks: boolean
       localShown: Partial<Record<'limits' | 'context' | 'session' | 'buttons', boolean>>
       localSound: 'off' | 'low' | 'medium' | 'high' | null

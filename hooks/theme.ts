@@ -50,3 +50,6 @@ export const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_son
 
 // The workflow stages' icons: done, ignored (skipped), and not reached yet.
 export const DONE_HEX = DONE_PALETTE_HEX
+
+/** The archive button's fill. */
+export const ARCHIVE_BG_HEX = '#000000'

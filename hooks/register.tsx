@@ -5,7 +5,7 @@ import type { ContextFill, KeptLimits, LimitRow, LinearTask, Panel, RetroRun, Sa
 import { bandView, type BandData } from './band'
 import { sparkSvg } from './draw'
 import { ZERO, addUsage, sumTokens } from './format'
-import { GET_SESSION, SET_TITLE, exactTitlesInMessages, issueTitles, linearLinks, mergeTasks, tasksInMessages, titledWith } from './linear'
+import { ARCHIVE_SESSION, GET_SESSION, SET_TITLE, exactTitlesInMessages, issueTitles, linearLinks, mergeTasks, tasksInMessages, titledWith } from './linear'
 import { DIFF_NOISE, FORK_WARM_MS, GLOSSARY_MAX, IDLE, RECAP_COLUMNS, RECAP_TITLE, RETRO_SKILL, SPINNER, SPIN_MS, diffExcerpt, failure, skillForkPrompt, skillPaneBody, type SkillPane } from './runs'
 import { SETTINGS, SOUND_GAIN, shownFrom, soundFrom, type Part, type Shown, type SoundLevel } from './settings'
 import { HOT_SHOWN, SCAN_FILES, SCAN_FLAG, SCAN_MAX_BYTES, mergeRecent, referencedSkills, scanTranscript, skillName, stripFrontmatter } from './skills'
@@ -47,8 +47,6 @@ const context = atom({ plugin: 'usage-band', key: 'context' } as const, { tokens
 const costUsd = atom({ plugin: 'usage-band', key: 'costUsd' } as const, null as number | null)
 const now = atom({ plugin: 'usage-band', key: 'now' } as const, 0)
 const panel = atom({ plugin: 'usage-band', key: 'panel' } as const, '' as Panel)
-// The Quick chat switch; null until first pressed, so the session's own model stands.
-const quickChat = atom({ plugin: 'usage-band', key: 'quickChat' } as const, null as boolean | null)
 // Whether the task list is unfolded past its first few.
 const allTasks = atom({ plugin: 'usage-band', key: 'allTasks' } as const, false)
 // The parts shown or hidden where settings took no row (and, until the reload, a change just made).
@@ -633,6 +631,18 @@ async function setSound($: Engine, level: SoundLevel): Promise<void> {
   await heard
 }
 
+/** Archives this session through the app's own tool; a refusal (a turn still running, say) is shown. */
+async function archiveSession($: Engine): Promise<void> {
+  const input = { session_id: 'self', reason: 'Archive pressed in the usage band', consent: 'The user pressed "Archive chat" to archive this session' }
+  try {
+    const got = await $.tool.call({ tool: ARCHIVE_SESSION, ...input } as Parameters<Engine['tool']['call']>[0])
+    const refused = got.deny ?? (got.isError === true ? (got.text ?? 'the app refused') : undefined)
+    if (refused !== undefined) $.ui.toast(`Not archived: ${refused}`)
+  } catch {
+    $.ui.toast('Not archived: the app has no archive tool here')
+  }
+}
+
 // The band's clock: reset countdowns and live thinking time.
 const TICK_MS = 15_000
 
@@ -789,11 +799,7 @@ export const register: Register = (on, given) => {
   // Each model response, main or a subagent's: its tokens show at once and the
   // usage figures (limits, cost) are read again, both free of tokens.
   on('turn.step', async function* ($, e, next) {
-    // Quick chat picks the main thread's model, step by step; subagents keep theirs.
-    const quick = e.agentId === undefined ? await read($, quickChat) : null
-    const result = yield* next(
-      quick === null ? e : { ...e, model: quick ? 'sonnet' : 'opus', effort: quick ? 'low' : 'high' },
-    )
+    const result = yield* next(e)
     const usage = result.usage
     if (usage !== null) {
       inFlight.set(e.turnId, addUsage(inFlight.get(e.turnId) ?? ZERO, usage))
@@ -903,7 +909,6 @@ export const register: Register = (on, given) => {
       context: await read($, context),
       compactAt,
       panel: await read($, panel),
-      quickChat: await read($, quickChat),
       allTasks: await read($, allTasks),
       stagesUsed: await read($, stagesUsed),
       tasks: await read($, tasks),
@@ -923,7 +928,7 @@ export const register: Register = (on, given) => {
         if (open === 'stages') await scanStages($).catch(() => undefined)
         if (open === 'hot') await scanProject($).catch(() => undefined)
       },
-      toggleQuickChat: () => update($, quickChat, q => !q),
+      archive: () => archiveSession($),
       toggleTasks: () => update($, allTasks, all => !all),
       togglePane: which => togglePane($, which === 'pr' ? PR : RECAP),
       insertSkill: name => insertSkill($, name),

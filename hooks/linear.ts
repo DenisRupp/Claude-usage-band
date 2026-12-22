@@ -128,4 +128,5 @@ export function titledWith(ids: readonly string[], current: string | undefined, 
 
 // The desktop app's own tools for this session's title.
 export const GET_SESSION = 'mcp__ccd_session_mgmt__get_session'
+export const ARCHIVE_SESSION = 'mcp__ccd_session_mgmt__archive_session'
 export const SET_TITLE = 'mcp__ccd_session_mgmt__set_session_title'
