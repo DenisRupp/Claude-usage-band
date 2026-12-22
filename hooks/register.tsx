@@ -73,6 +73,10 @@ const turnStartedAt = atom({ plugin: 'usage-band', key: 'turnStartedAt' } as con
 
 const KEEP_SESSIONS = 40
 
+// JetBrains Air's sounds, copied from the person's own install and not in git (README, Sounds).
+const INPUT_SOUND = 'sounds/airInputRequired.wav'
+const ANSWER_SOUND = 'sounds/airTaskComplete.wav'
+
 async function persist($: Engine): Promise<void> {
   const id = await read($, sessionId)
   if (id === '') return
@@ -600,6 +604,11 @@ async function setShown($: Engine, part: Part, value: boolean): Promise<void> {
   await update($, localShown, () => (isSet ? { ...next, [part]: value } : next))
 }
 
+/** Plays a clip beside the work, never holding it up; a copy without the sound files stays silent. */
+function playSound($: Engine, asset: string): void {
+  $.clock.after(0, () => void $.audio.play({ asset }).catch(() => undefined))
+}
+
 // The band's clock: reset countdowns and live thinking time.
 const TICK_MS = 15_000
 
@@ -768,8 +777,20 @@ export const register: Register = (on, given) => {
     return result
   })
 
+  // The agent waits on the person: a question of its own, or a permission to give.
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
+    playSound($, INPUT_SOUND)
+    return next(e)
+  })
+  on('classic.PermissionRequest', ($, e, next) => {
+    // A question already played as it was called.
+    if (e.tool_name !== 'AskUserQuestion') playSound($, INPUT_SOUND)
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
+    if (e.agentId === undefined && e.reason === 'answer') playSound($, ANSWER_SOUND)
     // The turn's own total replaces what its responses added on the way.
     const usage = e.usage
     const partial = inFlight.get(e.turnId)

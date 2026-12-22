@@ -1257,6 +1257,36 @@ test('more than two linked tasks fold behind Show more', async ($, on) => {
   await ui.unmount()
 })
 
+test('sounds: a question or permission asks for input, the main answer completes', async ($, on) => {
+  const clock = bandSession(on, 'sess-sound')
+  const played: string[] = []
+  on('audio.play', ($, e) => {
+    played.push(String((e as unknown as { clip: { asset?: string } }).clip.asset))
+    return { value: undefined }
+  })
+  on('tool.call', () => ({ result: {}, text: '' }))
+  on('classic.PermissionRequest', () => ({}))
+  on('turn.complete', ($, e) => ({ text: e.answer }))
+  await $.session.start({ cwd: '/home/test/proj', surface: null, isInteractive: false })
+  await clock.settle()
+  const heard = async () => {
+    await clock.settle()
+    return played.splice(0)
+  }
+  await $.tool.call({ tool: 'AskUserQuestion', questions: [] } as never)
+  expect(await heard()).toEqual(['sounds/airInputRequired.wav'])
+  await $.classic.PermissionRequest({ tool_name: 'AskUserQuestion', tool_input: {} } as never)
+  expect(await heard()).toEqual([])
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as never)
+  expect(await heard()).toEqual(['sounds/airInputRequired.wav'])
+  const end = { turnId: 't', answer: 'ok', durationMs: 1, reason: 'answer' }
+  await $.turn.complete(end as never)
+  expect(await heard()).toEqual(['sounds/airTaskComplete.wav'])
+  await $.turn.complete({ ...end, agentId: 'a1' } as never)
+  await $.turn.complete({ ...end, reason: 'aborted' } as never)
+  expect(await heard()).toEqual([])
+})
+
 test('Quick chat sends Sonnet at low effort, off again Opus at high', async ($, on) => {
   const clock = bandSession(on, 'sess-quick')
   const sent: string[] = []

@@ -147,6 +147,16 @@ If the conversation's prompt cache is still warm (last turn under 50 minutes ago
 
 The **Quick chat** button switches the main conversation's model for the next requests: on (●) is the latest Sonnet at low effort, off again (○) is Opus at high. Until you first press it, the session's own model and effort stand. The app's model picker does not show this override, and a change of model starts the prompt cache afresh.
 
+## Sounds
+
+The plugin can play JetBrains Air's sounds on macOS: one when Claude asks a question or needs a permission, another when it finishes its answer. The files belong to JetBrains, so they are not in this repository. With the Air plugin installed in WebStorm, copy them from your own install, then update the plugin:
+
+```bash
+unzip -oj "$HOME/Library/Application Support/JetBrains/WebStorm2026.3/plugins/air-plugin/lib/modules/intellij.air.frontend.core.jar" sounds/airInputRequired.wav sounds/airTaskComplete.wav -d sounds
+```
+
+Without them the plugin stays silent.
+
 ## Settings
 
 Each part of the band can be shown or hidden:
